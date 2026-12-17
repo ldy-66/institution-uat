@@ -1,14 +1,23 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>机构验收 · 进度监控</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./station.css"><link rel="stylesheet" href="./archive.css"></head>
-<body><nav><div><b><i></i> 机构验收</b><span>低频权益　/　Mock</span><a href="./flow.html">节点大全</a></div></nav><div class="archived">只读快照　2026-12-17 17:17:47（北京时间）　编辑、实时进度和实测操作请使用原站。<a href="https://institution-uat-monitor.noble-clove-8656.chatgpt.site/" rel="noreferrer">打开原站</a></div>
-<main><header><div><small>INSTITUTIONAL UAT　 /　02</small><h1>全流程验收监控</h1></div><span id="live" role="status">正在加载最近一次进度</span></header>
-<section id="station"><div class="sline"><b id="phase">正在连接测试机</b><span id="sync"></span></div>
-<div class="sline"><div><p id="doing">等待智能体回报</p><small id="stationTime"></small></div>
-<div class="actions"><button id="begin">开始新一轮</button><button id="resume">继续本轮</button><button id="halt">停止</button><button id="pair">控制权限</button></div></div>
-<p id="commandInfo" role="status"></p><details id="journal"><summary>智能体操作回报</summary><ol id="logs"></ol></details></section>
-<dialog id="confirmRun"><h2 id="runTitle"></h2><p id="runText"></p><div><button id="cancelRun">取消</button><button id="okRun">确认</button></div></dialog>
-<div class="overview"><strong id="counts">共 53 个节点</strong><small id="run">等待进度回执</small></div><div id="metrics"></div>
-<div class="navtabs"><button id="problems" class="chosen">待办与问题 <span id="total"></span></button><button id="nodes">业务流程</button><button id="reload">刷新</button></div>
-<section id="panel"><div class="types" id="types"></div><div id="issues"></div></section>
-<section id="chain" hidden><ol id="flow"></ol><details><summary>环境预检</summary><ol id="pre"></ol></details></section>
-<noscript>请启用 JavaScript 后查看进度。</noscript></main>
-<script src="./plan.js"></script><script src="./app.js"></script></body></html>
+<!doctype html><html lang="zh-CN"><head><meta name="referrer" content="no-referrer"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>机构验收 · 进度监控</title><link rel="stylesheet" href="./style.css?v=live-01"><link rel="stylesheet" href="./station.css?v=live-01"><script src="./api-client.js?v=live-01"></script></head>
+<body><nav><div><b><i></i> 机构验收</b><span>低频权益　/　Mock</span><a href="./flow.html">节点大全</a></div></nav>
+<main><header><div><small>INSTITUTIONAL UAT　 /　02</small><h1>全流程验收监控</h1></div><span id="live" role="status">正在加载最近一次进度</span></header>
+<section id="station"><div class="sline"><b id="phase">正在连接测试机</b><span id="sync"></span></div>
+<div class="sline"><div><p id="doing">等待智能体回报</p><small id="stationTime"></small></div>
+<div class="actions"><button id="begin" disabled>开始新一轮</button><button id="resume" disabled>继续本轮</button><button id="halt" disabled>停止</button><button id="pair">控制权限</button></div></div>
+<p id="commandInfo" role="status"></p><details id="journal"><summary>智能体操作回报</summary><ol id="logs"></ol></details></section>
+<dialog id="confirmRun"><h2 id="runTitle"></h2><p id="runText"></p><div><button id="cancelRun">取消</button><button id="okRun">确认</button></div></dialog>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle"><form id="feedbackForm">
+<small>人工处理反馈</small><h2 id="feedbackTitle">通知 Codex 复查</h2>
+<section class="feedbackContext"><strong id="feedbackName"></strong><p id="feedbackReason"></p></section>
+<label for="solution">处理办法与结果</label><span id="noteLength"></span>
+<textarea id="solution" required maxlength="600" rows="5" placeholder="例如：已在网厅完成开户审批，复查时请核对原申请状态。"></textarea>
+<small>只填已完成的操作和可核实的结果，请勿填写账号、验证码、内部网址或客户资料。</small>
+<p id="feedbackTip"></p><p id="feedbackError" role="alert"></p>
+<div><button type="button" id="cancelSolution">取消</button><button id="sendSolution" class="chosen" disabled>已处理，通知复查</button></div>
+</form></dialog>
+<div class="overview"><strong id="counts">共 53 个节点</strong><small id="run">等待进度回执</small></div><div id="metrics"></div>
+<div class="navtabs"><button id="problems" class="chosen">待办与问题 <span id="total"></span></button><button id="nodes">业务流程</button><button id="reload">刷新</button></div>
+<section id="panel"><div class="types" id="types"></div><div id="issues"></div></section>
+<section id="chain" hidden><ol id="flow"></ol><details><summary>环境预检</summary><ol id="pre"></ol></details></section>
+<noscript>请启用 JavaScript 后查看进度。</noscript></main>
+<script src="./plan.js?v=live-01"></script><script src="./station.js?v=live-01"></script><script src="./app.js?v=live-01"></script></body></html>

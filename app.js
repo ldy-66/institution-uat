@@ -1,64 +1,147 @@
-"use strict";
-const $=id=>document.getElementById(id);
-const labels={passed:"通过",failed:"失败",blocked:"阻塞",pending:"待执行",waiting:"等待",unknown:"待核实",not_applicable:"不适用"};
-const pre=new Set(["packages","bct-access","jobs-access","hall-access","client-readback","original-orders","init-market","init-organization"]);
-const n=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
-const routes=Object.create(null);
-const notifications=new Map();function destination(){}function addRecheck(){}
-const localTime=value=>new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date(value));
-let last,filter='',fingerprint='',busy=false;
-function tab(chain){
- $('chain').hidden=!chain;$('panel').hidden=chain;
- $('nodes').classList.toggle('chosen',chain);$('problems').classList.toggle('chosen',!chain);
-}
-$('problems').onclick=()=>tab(false);$('nodes').onclick=()=>tab(true);
-function render(envelope,force=false){
- const r=envelope.report; last=envelope; 
- const stale=envelope.snapshot || !envelope.sent || Date.now()-envelope.sent>90000;
- $('live').textContent=envelope.snapshot?'历史快照 · 非实时':(stale?'同步已延迟 · ':'最近同步 · ')+localTime(envelope.sent);
- $('run').textContent='轮次 '+r.run+'　记录更新于 '+localTime(r.updated);
- const key=JSON.stringify([r,envelope.station?.changed,filter,stale,notifications.size]);
- if(!force&&key===fingerprint)return;
- fingerprint=key;
- const outcome=x=>envelope.station?.changed?.includes(x.id)&&x.status==="passed"?"unverified":x.status!=='passed'?x.status:envelope.snapshot?'snapshot':x.calculation&&x.calculation.status!=='通过'?'unverified':'passed';
- const count=s=>r.nodes.filter(x=>outcome(x)===s).length;
- const differences=r.nodes.filter(s=>s.calculation?.status==='不通过');
- if(differences.length&&!r.issues.some(i=>i.label==='计算不通过'))r.issues=[...r.issues,...differences.map(s=>({node:s.id,kind:'business',label:'计算不通过',reason:'实测与用例不符，请查看逐字段差额。',links:[]}))];
- $('counts').textContent='共 '+r.nodes.length+' 个节点 · '+count('not_applicable')+' 项不适用';
- $('metrics').replaceChildren(...[[count('passed'),'已通过'],[count('unverified')+count('snapshot'),'操作完成 · 待核对'],[count('waiting'),'等待条件'],[count('pending'),'待执行'],[r.issues.filter(x=>x.kind==='business').length,'业务问题']].map(([v,t])=>{let el=n('div',t);el.append(n('b',v));return el}));
- const types={'':'全部',manual:'人工处理',business:'业务问题',evidence:'待补证',wait:'等待条件',unknown:'待核实'};
- for(const item of r.issues)if(!types[item.kind])types[item.kind]=item.label;
- $('types').replaceChildren(...Object.entries(types).map(([k,v])=>{let el=n('button',v+' '+r.issues.filter(x=>!k||x.kind===k).length,filter===k?'chosen':'');el.onclick=()=>{filter=k;render(last)};return el}));
- const list=r.issues.filter(x=>!filter||x.kind===filter);
- const title=s=>s?String(r.nodes.indexOf(s)+1).padStart(2,'0')+'　'+s.name:'';
- $("total").textContent=r.issues.length;
-    $("issues").replaceChildren(...list.map(i=>{
-      const box=n("article"), head=n("div",null,"row");
-      const step=r.nodes.find(s=>s.id===i.node);
-      head.append(n("strong",title(step)||i.node),n("span",i.critical?"严重阻塞":i.label,"tag "+i.kind));
-      box.id="issue-"+i.node;
-      box.append(head,n("p","原因："+(i.reason || i.label)));
-      if(i.source)box.append(n("p","判断依据："+i.source));
-      if(i.next && i.next!==i.reason)box.append(n("p","下一步："+i.next));
-      if(i.affected)box.append(n("small","影响 "+i.affected+" 个后续节点"));
-      const links=n("div",null,"links");
-      for(const v of i.links){const href=destination(v);if(!href)continue;const a=n("a",v.name+" ↗");a.href=href;a.target="_blank";a.rel="noopener noreferrer";links.append(a);}
-      if(i.links.length && !links.childElementCount)links.append(n("small","使用跨设备处理链接可打开对应页面。"));
-      if(step){const a=n("a","查看依赖");a.href="./flow.html#"+(r.nodes.indexOf(step)+1);a.target="_blank";a.rel="noopener";links.append(a)}addRecheck(links,r.run,i,stale || envelope.snapshot);box.append(links);return box;
-    }));
-    if(!list.length)$("issues").append(n("p","本分类暂无待办"));
-    const row=s=>{const li=n("li",null,outcome(s));const top=n("div",null,"row");top.append(n("strong",title(s)),n("span",outcome(s)==="snapshot"?"历史快照":outcome(s)==="unverified"?"操作完成":labels[s.status]||s.status,"tag"));li.append(top,n("small",s.system));
-      if(s.calculation){
-        const a=n('a','计算'+s.calculation.status+' · '+s.calculation.passed+'/'+(s.calculation.applicable??s.calculation.count)+' 条通过'+(s.calculation.applicable<s.calculation.count?' · 另有 '+(s.calculation.count-s.calculation.applicable)+' 条条件用例未测':''));
-        a.href='./cases.html#'+(window.plan.find(x=>x.key===s.id)?.i||r.nodes.indexOf(s)+1);
-        li.append(a);
-      }
-      const issue=r.issues.find(i=>i.node===s.id);
-      if(issue){const go=n("button",issue.reason||"查看原因");go.onclick=()=>{tab(false);filter="";render(last);document.getElementById("issue-"+s.id)?.scrollIntoView({block:"center"})};li.append(go);}
-      return li;};
-    $("flow").replaceChildren(...r.nodes.filter(s=>!pre.has(s.id)).map(row));
-    $("pre").replaceChildren(...r.nodes.filter(s=>pre.has(s.id)).map(row));
-
-}
+"use strict";
+const $=id=>document.getElementById(id);
+const labels={passed:"通过",failed:"失败",blocked:"阻塞",pending:"待执行",waiting:"等待",unknown:"待核实",not_applicable:"不适用"};
+const pre=new Set(["packages","bct-access","jobs-access","hall-access","client-readback","original-orders","init-market","init-organization"]);
+const n=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
+const routes=Object.create(null);
+const operator=window.uatOperator;
+const notifications=new Map();
+const feedbackDialog=$('feedbackDialog');
+const form=$('feedbackForm'),note=$('solution'),submitFeedback=$('sendSolution');
+let target=null;
+const hasRun=()=>last?.station?.run===last?.report?.run&&!!last?.station?.run;
+const canQueue=()=>hasRun()&&['running','starting','waiting','error','stopped'].includes(last.station.phase);
+const drafts=new Map();
+function addRecheck(box,run,issue,stale){
+ const h=issue.handoff;
+ if(!h)return;
+ if(!hasRun()){box.append(n('small','历史轮次仅供查阅，无法向当前智能体发送反馈。'));return}
+ const submitted=notifications.get(h.ticket);
+ const b=n('button',h.queued?'已进入复查队列':submitted?'已提交，等待接收':'填写处理办法','feedbackAction');
+ b.disabled=!!(stale||h.queued||submitted||!canQueue()||!operator);
+ const status=n('small',h.queued?'测试机已收到。复查结果见上方智能体操作回报。':submitted||(!operator?'请用控制台的专属链接提交反馈。':
+   stale?'暂时离线，恢复后可提交。':!canQueue()?'当前轮次暂不接收复查。':h.previous==='still_blocked'?'上次复查仍有阻塞，请核对原因后再次提交。':h.previous==='check_unavailable'?'上次未取得回执，可重新提交。':'处理后通知 Codex 复查，不会自动标记通过。'));
+ status.setAttribute('role','status');
+ b.onclick=()=>{
+   target={run,node:issue.node,ticket:h.ticket};
+   $('feedbackName').textContent=last.report.nodes.find(x=>x.id===issue.node)?.name||issue.node;
+   $('feedbackReason').textContent=issue.reason||issue.label;
+   $('feedbackTip').textContent=['stopped','error'].includes(last.station.phase)?'已停止。反馈将排队，点击“继续本轮”后再复查。':'提交后，Codex 会在当前操作结束后优先复查，再继续可执行的后续节点。';
+   note.value=drafts.get(h.ticket)||'';note.oninput();$('feedbackError').textContent='';
+   feedbackDialog.showModal();note.focus();
+ };
+ box.append(b,status);
+}
+note.oninput=()=>{if(target)drafts.set(target.ticket,note.value);$('noteLength').textContent=note.value.length+' / 600';submitFeedback.disabled=!note.value.trim()};
+$('cancelSolution').onclick=()=>feedbackDialog.close();
+feedbackDialog.oncancel=e=>{if(form.dataset.busy)e.preventDefault()};
+form.onsubmit=async e=>{
+ e.preventDefault();
+ if(!target||form.dataset.busy||!note.value.trim())return;
+ const {run,node,ticket}=target;
+ form.dataset.busy='1';submitFeedback.disabled=$('cancelSolution').disabled=note.disabled=true;
+ const err=$('feedbackError');err.textContent='正在提交…';
+ try{
+  if(!canQueue()||last.snapshot||last.report.run!==run||!last.report.issues.some(i=>i.node===node&&i.handoff?.ticket===ticket&&!i.handoff.queued))throw Error('轮次或待办已更新，请核对最新状态。');
+  const res=await uatRequest('/ack/'+[run,node,ticket].map(encodeURIComponent).join('/'),{method:'POST',headers:{Authorization:'Bearer '+operator,'Content-Type':'application/json'},body:JSON.stringify({solution:note.value.trim()}),signal:timeout()});
+  if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(d.error||'未能提交，请刷新后核实。')}
+  drafts.delete(ticket);notifications.set(ticket,'处理办法已提交，等待测试机确认。');
+  feedbackDialog.close();fingerprint='';render(last,true);await refresh();
+ }catch(error){err.textContent=error instanceof TypeError?'网络暂不可用，已保留输入，请核对回执后重试。':error.message}
+ finally{delete form.dataset.busy;$('cancelSolution').disabled=note.disabled=false;submitFeedback.disabled=!note.value.trim()}
+};
+function destination(link) {
+  if (routes[link.key]) return routes[link.key];
+  if (routes[link.base] && link.route?.startsWith("/")) {
+    const base = new URL(routes[link.base]);
+    const dest = new URL(link.route,base);
+    if (dest.origin === base.origin && !dest.username && !dest.password) return dest.href;
+  }
+}
+async function loadRoutes(){
+  const encoded=window.uatRoutes;
+  if(!encoded)return;
+  try{
+    const items=JSON.parse(atob(encoded.replaceAll("-","+").replaceAll("_","/")));
+    for(const [key,raw] of Object.entries(items)){
+      const url=new URL(raw);
+      if(!["http:","https:"].includes(url.protocol)||url.username||url.password)continue;
+      const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)));
+      if(Array.from(hash.slice(0,12),v=>v.toString(16).padStart(2,"0")).join("")===key)routes[key]=raw;
+    }
+  }catch{}
+}
+const timeout=()=>typeof AbortSignal!=='undefined' && AbortSignal.timeout?AbortSignal.timeout(22000):undefined;
+const localTime=value=>new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(new Date(value));
+let last,filter='',fingerprint='',busy=false;
+function tab(chain){
+ $('chain').hidden=!chain;$('panel').hidden=chain;
+ $('nodes').classList.toggle('chosen',chain);$('problems').classList.toggle('chosen',!chain);
+}
+$('problems').onclick=()=>tab(false);$('nodes').onclick=()=>tab(true);
+function render(envelope,force=false){
+ const r=envelope.report; last=envelope; window.updateStation(envelope);
+ const stale=envelope.snapshot || !envelope.sent || Date.now()-envelope.sent>90000;
+ $('live').textContent=envelope.snapshot?'发布时快照 · 正在尝试同步':(stale?'同步已延迟 · ':'最近同步 · ')+localTime(envelope.sent);
+ $('run').textContent='轮次 '+r.run+'　记录更新于 '+localTime(r.updated);
+ const key=JSON.stringify([r,envelope.station?.changed,envelope.station?.phase,envelope.station?.run,filter,stale,notifications.size]);
+ if(!force&&key===fingerprint)return;
+ fingerprint=key;
+ const outcome=x=>envelope.station?.changed?.includes(x.id)&&x.status==="passed"?"unverified":x.status!=='passed'?x.status:envelope.snapshot?'snapshot':x.calculation&&x.calculation.status!=='通过'?'unverified':'passed';
+ const count=s=>r.nodes.filter(x=>outcome(x)===s).length;
+ const differences=r.nodes.filter(s=>s.calculation?.status==='不通过');
+ if(differences.length&&!r.issues.some(i=>i.label==='计算不通过'))r.issues=[...r.issues,...differences.map(s=>({node:s.id,kind:'business',label:'计算不通过',reason:'实测与用例不符，请查看逐字段差额。',links:[]}))];
+ $('counts').textContent='共 '+r.nodes.length+' 个节点 · '+count('not_applicable')+' 项不适用';
+ $('metrics').replaceChildren(...[[count('passed'),'已通过'],[count('unverified')+count('snapshot'),'操作完成 · 待核对'],[count('waiting'),'等待条件'],[count('pending'),'待执行'],[r.issues.filter(x=>x.kind==='business').length,'业务问题']].map(([v,t])=>{let el=n('div',t);el.append(n('b',v));return el}));
+ const types={'':'全部',manual:'人工处理',business:'业务问题',evidence:'待补证',wait:'等待条件',unknown:'待核实'};
+ for(const item of r.issues)if(!types[item.kind])types[item.kind]=item.label;
+ $('types').replaceChildren(...Object.entries(types).map(([k,v])=>{let el=n('button',v+' '+r.issues.filter(x=>!k||x.kind===k).length,filter===k?'chosen':'');el.onclick=()=>{filter=k;render(last)};return el}));
+ const list=r.issues.filter(x=>!filter||x.kind===filter);
+ const title=s=>s?String(r.nodes.indexOf(s)+1).padStart(2,'0')+'　'+s.name:'';
+ $("total").textContent=r.issues.length;
+    $("issues").replaceChildren(...list.map(i=>{
+      const box=n("article"), head=n("div",null,"row");
+      const step=r.nodes.find(s=>s.id===i.node);
+      head.append(n("strong",title(step)||i.node),n("span",i.critical?"严重阻塞":i.label,"tag "+i.kind));
+      box.id="issue-"+i.node;
+      box.append(head,n("p","原因："+(i.reason || i.label)));
+      if(i.source)box.append(n("p","判断依据："+i.source));
+      if(i.next && i.next!==i.reason)box.append(n("p","下一步："+i.next));
+      if(i.affected)box.append(n("small","影响 "+i.affected+" 个后续节点"));
+      const links=n("div",null,"links");
+      for(const v of i.links){const href=destination(v);if(!href)continue;const a=n("a",v.name+" ↗");a.href=href;a.target="_blank";a.rel="noopener noreferrer";links.append(a);}
+      if(i.links.length && !links.childElementCount)links.append(n("small","使用跨设备处理链接可打开对应页面。"));
+      if(step){const a=n("a","查看依赖");a.href="./flow.html#"+(window.plan.find(x=>x.key===step.id)?.i||r.nodes.indexOf(step)+1);a.target="_blank";a.rel="noopener";links.append(a)}addRecheck(links,r.run,i,stale || envelope.snapshot);box.append(links);return box;
+    }));
+    if(!list.length)$("issues").append(n("p","本分类暂无待办"));
+    const row=s=>{const li=n("li",null,outcome(s));const top=n("div",null,"row");top.append(n("strong",title(s)),n("span",outcome(s)==="snapshot"?"历史快照":outcome(s)==="unverified"?"操作完成":labels[s.status]||s.status,"tag"));li.append(top,n("small",s.system));
+      if(s.calculation){
+        const a=n('a','计算'+s.calculation.status+' · '+s.calculation.passed+'/'+(s.calculation.applicable??s.calculation.count)+' 条通过'+(s.calculation.applicable<s.calculation.count?' · 另有 '+(s.calculation.count-s.calculation.applicable)+' 条条件用例未测':''));
+        a.href='./cases.html#'+(window.plan.find(x=>x.key===s.id)?.i||r.nodes.indexOf(s)+1);
+        li.append(a);
+      }
+      const issue=r.issues.find(i=>i.node===s.id);
+      if(issue){const go=n("button",issue.reason||"查看原因");go.onclick=()=>{tab(false);filter="";render(last);document.getElementById("issue-"+s.id)?.scrollIntoView({block:"center"})};li.append(go);}
+      return li;};
+    $("flow").replaceChildren(...r.nodes.filter(s=>!pre.has(s.id)).map(row));
+    $("pre").replaceChildren(...r.nodes.filter(s=>pre.has(s.id)).map(row));
 
-render({"report":{"run":"institution-open-20261211-150522","started":"2026-12-11T07:05:33.572488+00:00","updated":"2026-12-15T06:00:17.946371+00:00","active":null,"nodes":[{"id":"packages","name":"安装包与启动文件","system":"Trader / Custom","status":"passed"},{"id":"bct-access","name":"BCT 环境与登录","system":"BCT","status":"passed"},{"id":"jobs-access","name":"机构任务中心","system":"XXL-JOB","status":"passed"},{"id":"account","name":"开户和框架","system":"BCT","status":"passed"},{"id":"hall-access","name":"网厅买方账号与 Custom 登录","system":"网厅","status":"passed"},{"id":"init-organization","name":"初始化组织与权限（第 1–11 项）","system":"BCT / 网厅 / OMS","status":"passed"},{"id":"init-market","name":"初始化市场与系统配置（第 12–23 项）","system":"BCT / XXL-JOB","status":"waiting"},{"id":"client-readback","name":"双端同户资金日志","system":"Trader / Custom","status":"passed"},{"id":"original-orders","name":"历史委托与遗留订单回查","system":"Trader / Custom","status":"not_applicable","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"margin-sync","name":"保证金比例同步 · 任务 114","system":"BCT / XXL-JOB / Trader / Custom","status":"passed","calculation":{"count":2,"verified":0,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"account-kyc","name":"券商开户第 1–4 节与审批","system":"BCT","status":"passed"},{"id":"account-contract-terms","name":"券商开户第 5–9 节费率与合约息费","system":"BCT / Trader","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"deposit","name":"模拟入金","system":"BCT","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"sync","name":"资金及账户上场","system":"XXL-JOB / OMS","status":"passed"},{"id":"access","name":"购买力和客户权限","system":"Trader / 网厅 / Custom","status":"passed"},{"id":"fund-additional","name":"加仓入金、同步与盘中可用资金","system":"BCT / XXL-JOB / Trader / Custom / OMS","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"fund-withdrawal","name":"直接提现、同步与盘中可用资金","system":"BCT / XXL-JOB / Trader / Custom / OMS","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"risk-price-feedback","name":"相对价格预警、拦截及消息核对","system":"Trader / Custom / OMS","status":"waiting","calculation":{"count":2,"verified":2,"resolved":0,"passed":0,"applicable":2,"status":"待实测"}},{"id":"margin-occupancy","name":"保证金占用与撤单释放","system":"Trader / Custom / OMS","status":"passed","calculation":{"count":2,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"trader-batch","name":"Trader 批量下单与指定撤单","system":"Trader / Custom / OMS","status":"passed","calculation":{"count":3,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"custom-single","name":"Custom 主动下单与单撤","system":"Custom / Trader / OMS","status":"passed","calculation":{"count":2,"verified":2,"resolved":0,"passed":0,"applicable":2,"status":"待实测"}},{"id":"custom-selection","name":"Custom 批量选撤","system":"Custom / Trader / OMS","status":"passed","calculation":{"count":3,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"trade-partial-margin","name":"部分成交撤余量后保证金及持仓","system":"Trader / Custom / OMS","status":"passed","calculation":{"count":3,"verified":3,"resolved":0,"passed":0,"applicable":3,"status":"待实测"}},{"id":"trade-filled-margin","name":"买方全成后保证金及持仓增量","system":"Trader / Custom / OMS","status":"passed","calculation":{"count":3,"verified":3,"resolved":0,"passed":0,"applicable":3,"status":"待实测"}},{"id":"trade-order-history","name":"历史委托汇总与成交时间","system":"Custom / OMS","status":"waiting","calculation":{"count":3,"verified":0,"resolved":0,"passed":0,"applicable":3,"status":"待核实"}},{"id":"account-trading-access","name":"券商开户第 10–14 节上场和账户权限","system":"BCT / OMS / Trader / Custom","status":"passed"},{"id":"fund-single-cash","name":"单产品户首次入金、加仓与直接提现","system":"BCT / OMS / Trader / Custom","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"fund-single-transfer","name":"跨币种交易汇率换算及正负盈亏清账","system":"BCT / OMS / Trader / Custom","status":"waiting","calculation":{"count":3,"verified":0,"resolved":0,"passed":0,"applicable":3,"status":"待核实"}},{"id":"fund-multi-product","name":"多产品户公共资金池与产品间划拨","system":"BCT / OMS / Trader / Custom","status":"not_applicable","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"trade-ordinary-paths","name":"Trader 代客与 Custom 客户普通交易","system":"Trader / Custom / OMS","status":"passed","calculation":{"count":3,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"trade-cancel-paths","name":"两端单笔批量撤单及部分成交撤余量","system":"Trader / Custom / OMS","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"trade-manual-backfill","name":"机构当日订单补录两个场景","system":"Trader / Custom / OMS","status":"waiting","calculation":{"count":3,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"trade-high-touch","name":"HighTouch 审批直下与拆单","system":"Trader / Custom / OMS","status":"waiting","calculation":{"count":3,"verified":0,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"trade-order-management","name":"订单簿管理与批量下单","system":"Trader / Custom / OMS","status":"waiting","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"risk-prohibition","name":"事前风控 禁止交易","system":"Trader / OMS / Custom","status":"waiting"},{"id":"risk-blacklist","name":"事前风控 黑名单","system":"Trader / OMS / Custom","status":"waiting"},{"id":"risk-whitelist","name":"事前风控 白名单","system":"Trader / OMS / Custom","status":"waiting"},{"id":"risk-order-size","name":"事前风控 单笔委托数量及金额","system":"Trader / OMS / Custom","status":"waiting","calculation":{"count":3,"verified":3,"resolved":0,"passed":0,"applicable":3,"status":"待实测"}},{"id":"risk-price-deviation","name":"事前风控 价格偏离度","system":"Trader / OMS / Custom","status":"waiting","calculation":{"count":5,"verified":3,"resolved":0,"passed":0,"applicable":5,"status":"待核实"}},{"id":"risk-order-frequency","name":"事前风控 下单频率","system":"Trader / OMS / Custom","status":"waiting","calculation":{"count":2,"verified":2,"resolved":0,"passed":0,"applicable":2,"status":"待实测"}},{"id":"risk-client-concentration","name":"事前风控 单一客户集中度","system":"Trader / OMS / Custom","status":"waiting","calculation":{"count":2,"verified":2,"resolved":1,"passed":0,"applicable":2,"status":"待实测"}},{"id":"risk-symbol-value","name":"事前风控 标的市值","system":"Trader / OMS / Custom","status":"waiting","calculation":{"count":3,"verified":3,"resolved":1,"passed":0,"applicable":3,"status":"待实测"}},{"id":"risk-position-limit","name":"事前风控 持仓数量及金额限制","system":"Trader / OMS / Custom","status":"waiting","calculation":{"count":3,"verified":3,"resolved":0,"passed":0,"applicable":3,"status":"待实测"}},{"id":"buy","name":"普通整手买入","system":"Trader / Custom","status":"passed","calculation":{"count":3,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"clearing-open-precheck","name":"开仓日收盘行情与清算前检查","system":"BCT","status":"passed","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"clearing-calendar","name":"北向交易日历、实例与开仓流水对账","system":"BCT","status":"passed"},{"id":"cancel","name":"单笔撤单及解冻","system":"Trader / Custom","status":"passed","calculation":{"count":2,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}},{"id":"clear-buy","name":"买入当日清算与入账","system":"BCT","status":"waiting","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"clearing-scheduled-batches","name":"清算批次日切与归档","system":"BCT / OMS","status":"pending"},{"id":"clearing-execution-match","name":"盘后客户委托与柜台流水对账同步","system":"BCT / OMS","status":"pending","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"clearing-framework-booking","name":"BCT 框架调仓簿记及回退复验","system":"BCT / OMS","status":"pending","calculation":{"count":3,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"clearing-reports","name":"清算后报告保证金息费和交付","system":"BCT / OMS","status":"pending","calculation":{"count":1,"verified":0,"resolved":0,"passed":0,"applicable":1,"status":"待核实"}},{"id":"fund-reconcile","name":"资金逐字段复核","system":"BCT / OMS / 客户端","status":"pending","calculation":{"count":4,"verified":1,"resolved":0,"passed":0,"applicable":2,"status":"待核实"}}],"issues":[{"node":"risk-price-feedback","kind":"business","label":"价格风控回报待核查","critical":false,"affected":0,"reason":"预警放行和超限拒绝均生效，资金已释放。风控消息的结构化规则号与配置不一致，待核实字段映射。","next":"对照规则配置、原始消息及双端委托，核对编号映射、拒绝提示及终态。","source":"Trader 风控消息与双端委托回报","links":[]},{"node":"trader-batch","kind":"business","label":"Trader 批量算费异常","critical":false,"affected":0,"reason":"Trader 批量委托算费返回错误，后续仍生成委托并可撤。未发生实际成交。","next":"按原请求追踪号排查框架匹配和异常反馈，另核实际成交费用。","source":"Trader 算费与委托回报","links":[]},{"node":"trade-order-history","kind":"business","label":"历史委托字段待核查","critical":false,"affected":0,"reason":"共 7 笔全撤委托零成交，但历史委托显示最新成交时间，其中 7 笔与订单更新时间相同。部撤单显示的是撤单更新时间，与末笔成交时间不符。","next":"按委托号对照实际成交、撤单更新时间和历史委托显示值。全撤零成交应无成交时间，部撤应保留末笔成交时间。此项不阻塞后续交易和清算。","source":"Custom 委托列表及历史委托回包","links":[]},{"node":"trade-order-management","kind":"business","label":"Custom 批量确认后无委托","critical":false,"affected":0,"reason":"Custom 批量确认后算费请求未带有效客户编号，未见正式委托，预览仍保留且无错误提示。同期单笔成功。","next":"查买方批量算费请求的客户编号及回包，再查是否生成委托。原批次只核查，不重发。","source":"Custom 批量预览、客户端日志与订单查询","links":[]},{"node":"account-contract-terms","kind":"evidence","label":"占用升至四倍，待核最新截面","critical":false,"affected":0,"reason":"旧户查到的 25% 规则早于复查日。持仓数量和成本未变，Trader 比例升至 100%，占用为原来的四倍。尚未确认最新生效日名单是否包含旧户。","next":"核对同步时适用的最新生效日名单。若未含旧户，核实是否应补录及默认比例是否为 100%。若已含且适用，追查同步和下发。","source":"BCT 历史保证金参数、Trader 配置、资金与持仓","links":[]},{"node":"clear-buy","kind":"wait","label":"手动对账已通过，待核框架入账","critical":false,"affected":5,"reason":"北向手动清算已成功，开仓成交逐笔匹配，无不匹配流水。尚缺原批次和框架入账凭据。","next":"查原批次号、末笔成交覆盖时间及框架入账，再核客户期初。已成功的日期不重跑。","source":"BCT 清算模块","links":[]},{"node":"init-market","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"主合约通用模板与白名单导入生效仍待验证。","next":"核对通用模板的适用范围和复制结果，再验证白名单导入后是否按规则生效。","source":"BCT / XXL-JOB","links":[]},{"node":"fund-single-transfer","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"跨币种交易换算、正负已实现盈亏清账待验。","next":"另开交易币种与结算币种不同的账户，按实际成交和适用汇率核对结算入账。平仓清算后分验盈亏清账。","source":"开户及框架、成交回报、汇率和入账回执","links":[]},{"node":"trade-manual-backfill","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成机构当日订单补录两个场景的全部检查。","next":"按当日历史委托补录及 HighTouch 手工子单分别查成交与持仓","source":"Trader / Custom / OMS","links":[]},{"node":"trade-high-touch","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成HighTouch 审批直下与拆单的全部检查。","next":"分别核对直下母子单、成交及持仓，审批通过后子单执行，审批拒绝后无有效子单且解冻，手动拆单后数量、成交、余量与资金","source":"Trader / Custom / OMS","links":[]},{"node":"risk-prohibition","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成事前风控 禁止交易的全部检查。","next":"核对账户、方向和时段。范围内应拦截且无成交和冻结，范围外应放行。解除限制后用原条件重新下单核实放行","source":"Trader / OMS / Custom","links":[]},{"node":"risk-blacklist","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"黑名单查询未返回本户配置，尚未确认可选模板仅适用于本户。","next":"先核对 Trader 个人规则和停用路径，不修改共享规则。","source":"BCT 风控设置与 Trader 个人规则","links":[]},{"node":"risk-whitelist","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"黑白名单页面的新增窗口仅提供黑名单，待核对个人白名单入口。","next":"先核对 Trader 个人规则和停用路径，不修改共享规则。","source":"BCT 风控设置与 Trader 个人规则","links":[]},{"node":"risk-order-size","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成事前风控 单笔委托数量及金额的全部检查。","next":"按数量和委托金额重算告警及拒绝边界，核实原母子单","source":"Trader / OMS / Custom","links":[]},{"node":"risk-price-deviation","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"已实测相对偏离的预警和拦截，联合条件与纯绝对价差仍待验证。","next":"分别核对两种配置及委托回执，纯绝对价差配置未确认时保留待验。","source":"风控设置及原始委托","links":[]},{"node":"risk-order-frequency","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成事前风控 下单频率的全部检查。","next":"按真实订单时间重算窗口内笔数，并验证窗口重置","source":"Trader / OMS / Custom","links":[]},{"node":"risk-client-concentration","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"个人集中度规则已保存并验证启用、停用，旧版保存错误本轮未复现。尚未验证委托命中。","next":"在适用交易时段核对集中度分母、告警和拦截。","source":"Trader 风控设置和服务端回报","links":[]},{"node":"risk-symbol-value","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成事前风控 标的市值的全部检查。","next":"分别用绝对与相对市值口径核持仓和在途开仓","source":"Trader / OMS / Custom","links":[]},{"node":"risk-position-limit","kind":"wait","label":"等待回查","critical":false,"affected":0,"reason":"尚未完成事前风控 持仓数量及金额限制的全部检查。","next":"从实测读回的测试仓位与拟下委托计算数量和金额阈值","source":"Trader / OMS / Custom","links":[]}]},"sent":1797499067989,"snapshot":true,"station":{"changed":[]}});
+}
+async function refresh(){
+ if(busy)return;
+ busy=true;$('reload').disabled=true;
+ try{
+  const response=await uatRequest('/progress',{cache:'no-store',signal:timeout()});
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(!data?.report?.nodes)throw Error();
+  render(data);
+ }catch{
+  if(last)render({...last,snapshot:true});
+  $('live').textContent=last?'暂时离线 · 显示最近记录，自动重试中':'连接中断 · 自动重试中';
+ }finally{busy=false;$('reload').disabled=false}
+}
+$('reload').onclick=refresh;
+
+loadRoutes().then(()=>{if(last)render(last,true)});
+refresh();setInterval(refresh,5000);
