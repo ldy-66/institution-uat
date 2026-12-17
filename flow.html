@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>机构验收 · 节点大全</title><link rel="stylesheet" href="./flow.css"><link rel="stylesheet" href="./archive.css"></head><body>
+<nav><div><b><i></i>机构验收</b><span>低频权益　/　Mock</span><a href="./index.html">查看验收监控</a></div></nav><div class="archived">只读快照　2026-12-17 17:17:47（北京时间）　编辑、实时进度和实测操作请使用原站。<a href="https://institution-uat-monitor.noble-clove-8656.chatgpt.site/flow.html" rel="noreferrer">打开原站</a></div>
+<main><header><section><small>INSTITUTIONAL UAT　 /　01</small><h1>节点大全</h1><p>按业务分组、前置关系和用例查阅验收要求。</p></section><div id="stats"></div></header>
+<div class="tools"><input id="search" type="search" placeholder="搜索编号、节点或系统" aria-label="搜索节点"><select id="group" aria-label="筛选业务阶段"><option value="">全部业务阶段</option></select><div class="switch"><button id="browse" class="on">分组浏览</button><button id="network">依赖连线</button></div><button id="reset">重置</button><button id="entry" class="on" disabled>新增节点</button></div>
+<div id="caseStatus" role="status">正在读取验收节点…</div><p id="executorSync" role="status"></p><article><section class="board"><div class="legend"><b id="shown"></b><span class="pre">上游依赖</span><span class="self">当前节点</span><span class="post">下游影响</span></div>
+<div id="cards"></div><div id="diagram" hidden><div class="controls"><button id="minus" aria-label="缩小">−</button><b id="zoom"></b><button id="plus" aria-label="放大">＋</button><button id="locate">定位所选</button></div><div id="canvas"><svg xmlns="http://www.w3.org/2000/svg" id="svg"></svg></div><p class="note">从左向右依次为前置和后续节点。可滚动查看全图，点选节点突出相关连线。</p></div></section>
+<aside id="detail" aria-live="polite"></aside></article><footer>机构验收　·　影响数按依赖路径去重，实际待办以监控页为准。</footer></main>
+<dialog id="createNode" aria-labelledby="createTitle"><form>
+<h2 id="createTitle">新增节点</h2><p>所有人可查看和编辑。请仅填写脱敏内容，保存后自动分配编号。</p>
+<label>节点名称<input name="name" required maxlength="60" placeholder="填写业务动作或验证场景"></label>
+<div class="two"><label>所属阶段<select name="group"></select></label><label>节点类型<select name="type"><option value="data">数据用例</option><option value="process">流程检查</option></select></label></div>
+<label>业务系统<input name="system" maxlength="100" required placeholder="例如 BCT、Trader 或 Custom"></label>
+<label>操作指南<textarea name="actionText" maxlength="2000" required rows="3" placeholder="说明操作入口、具体步骤和需要保存的证据"></textarea></label>
+<label id="criteria" hidden>检查要求<textarea name="processCheck" maxlength="800" rows="2" placeholder="描述怎样判断本步骤已完成"></textarea></label>
+<label class="checkLine"><input type="checkbox" name="optional">条件项，允许在有依据时标为不适用</label>
+<details><summary>选择前置节点　已选 <span id="preCount">0</span> 项</summary>
+<input type="search" id="newFind" placeholder="按编号或名称筛选" aria-label="前置节点搜索"><div id="newDeps"></div></details>
+<div class="submitNew"><span id="nodeError" role="alert"></span><button type="button" id="nodeCancel">取消</button><button id="nodeSave" class="on">保存并填写用例</button></div></form></dialog><script src="./books.js"></script><script src="./model-ui.js"></script><script src="./plan.js"></script><script src="./flow.js"></script></body></html>
